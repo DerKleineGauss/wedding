@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import type { Api, Passenger, Ride, Stay, Task, TaskInput, Topic, Unit } from "./types";
+import type { Api, Guest, Passenger, Ride, Stay, Task, TaskInput, Topic, Unit } from "./types";
 
 type Row = Record<string, any>;
 
@@ -34,6 +34,8 @@ const taskRow = (t: TaskInput) => ({
   assignee: t.assignee, due: t.due, helpers: t.helpers, checklist: t.checklist,
   cost_planned: t.costPlanned, cost_actual: t.costActual, waiting_for: t.waitingFor, ord: t.order, updated_at: new Date().toISOString(),
 });
+
+const mapGuest = (r: Row): Guest => ({ id: r.id, name: r.name, age: r.age, side: r.side, note: r.note ?? "", invited: !!r.invited, createdAt: r.created_at });
 
 /** PostgrestError ist kein Error; für Toasts und Logs vereinheitlichen. */
 class DbError extends Error {
@@ -172,6 +174,17 @@ export function makeSupabaseApi(rawUrl: string, key: string): Api {
     },
     async deleteTask(id) {
       chk(await sb.from("tasks").delete().eq("id", id));
+    },
+    async loadGuests() {
+      return chk(await sb.from("guests").select("*").order("name")).map(mapGuest);
+    },
+    async saveGuests(gs) {
+      if (!gs.length) return;
+      const now = new Date().toISOString();
+      chk(await sb.from("guests").upsert(gs.map((g) => ({ id: g.id, name: g.name, age: g.age, side: g.side, note: g.note, invited: g.invited, updated_at: now }))));
+    },
+    async deleteGuest(id) {
+      chk(await sb.from("guests").delete().eq("id", id));
     },
     async saveTopic(t) {
       chk(await sb.from("task_topics").upsert(topicRow(t)));

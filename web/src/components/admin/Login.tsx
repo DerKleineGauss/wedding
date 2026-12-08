@@ -19,6 +19,7 @@ export async function logout() {
   queryClient.setQueryData(qk.admin, false);
   queryClient.removeQueries({ queryKey: qk.plan });
   queryClient.removeQueries({ queryKey: qk.tasks });
+  queryClient.removeQueries({ queryKey: qk.guests });
 }
 
 function Login() {

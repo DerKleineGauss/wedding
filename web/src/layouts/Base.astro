@@ -16,6 +16,7 @@ const nav = [
   { href: "/ruegen", label: "Rügen erleben" },
   // Nur eingeblendet, wenn in diesem Browser das Brautpaar angemeldet ist (siehe markBrautpaar)
   { href: "/aufgaben", label: "Aufgaben", brautpaar: true },
+  { href: "/gaesteliste", label: "Gästeliste", brautpaar: true },
 ];
 const linkCls = overlayNav
   ? "hover:bg-white/15 aria-[current=page]:bg-white/20"
@@ -42,7 +43,7 @@ const linkCls = overlayNav
     >
       <nav class="container-page flex h-16 items-center gap-3 sm:gap-6" aria-label="Hauptnavigation">
         <a href="/" class="shrink-0 font-heading text-lg font-bold tracking-tight whitespace-nowrap">Rugenhof <span class="text-sanddorn">2027</span></a>
-        <ul class="ml-auto hidden items-center gap-1 text-sm font-semibold md:flex">
+        <ul class="ml-auto hidden items-center gap-1 text-sm font-semibold lg:flex">
           {
             nav.map((n) => (
               <li hidden={n.brautpaar} data-brautpaar={n.brautpaar ? "" : undefined}>
@@ -56,7 +57,7 @@ const linkCls = overlayNav
         <button
           id="nav-toggle"
           type="button"
-          class:list={["group -mr-2 ml-auto inline-flex size-11 items-center justify-center rounded-full md:hidden", overlayNav ? "hover:bg-white/15" : "hover:bg-secondary"]}
+          class:list={["group -mr-2 ml-auto inline-flex size-11 items-center justify-center rounded-full lg:hidden", overlayNav ? "hover:bg-white/15" : "hover:bg-secondary"]}
           aria-expanded="false"
           aria-controls="nav-menu"
           aria-label="Menü öffnen"
@@ -67,7 +68,7 @@ const linkCls = overlayNav
           </svg>
         </button>
       </nav>
-      <div id="nav-menu" hidden class="absolute inset-x-0 top-16 border-b bg-background text-foreground shadow-lg md:hidden">
+      <div id="nav-menu" hidden class="absolute inset-x-0 top-16 border-b bg-background text-foreground shadow-lg lg:hidden">
         <ul class="container-page grid gap-1 py-3 text-base font-semibold">
           {
             nav.map((n) => (
@@ -98,7 +99,7 @@ const linkCls = overlayNav
         btn.addEventListener("click", () => set(menu.hidden));
         document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { set(false); btn.focus(); } });
         document.addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) set(false); });
-        matchMedia("(min-width: 48rem)").addEventListener("change", (m) => m.matches && set(false));
+        matchMedia("(min-width: 64rem)").addEventListener("change", (m) => m.matches && set(false));
       })();
     </script>
 

@@ -100,6 +100,22 @@ export type Task = {
 export type TaskData = { topics: Topic[]; tasks: Task[] };
 export type TaskInput = Omit<Task, "createdAt">;
 
+/** Kleinkind = "baby" */
+export type AgeGroup = "adult" | "child" | "baby";
+
+export type Guest = {
+  id: string;
+  name: string;
+  age: AgeGroup;
+  /** Wessen Gast (gleiche Werte wie Zuständigkeit bei Aufgaben) */
+  side: Assignee;
+  note: string;
+  /** Einladung verschickt */
+  invited: boolean;
+  createdAt: string;
+};
+export type GuestInput = Omit<Guest, "createdAt">;
+
 export interface Api {
   readonly demo: boolean;
   hasSession(): Promise<boolean>;
@@ -136,5 +152,10 @@ export interface Api {
   saveTopic(t: Topic): Promise<void>;
   /** Mehrere neue Themen und Aufgaben in einem Rutsch (Vorlage). */
   importTasks(topics: Topic[], tasks: TaskInput[]): Promise<void>;
+
+  /** Gästeliste, nur Admins (RLS). */
+  loadGuests(): Promise<Guest[]>;
+  saveGuests(g: GuestInput[]): Promise<void>;
+  deleteGuest(id: string): Promise<void>;
   deleteTopic(id: string): Promise<void>;
 }

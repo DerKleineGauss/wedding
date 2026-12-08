@@ -1,5 +1,5 @@
 import { newSecret, uuid } from "../ids";
-import type { Api, Passenger, PlanMap, Release, Ride, Stay, Task, TaskData, Topic, Unit, WeddingConfig } from "./types";
+import type { Api, Guest, Passenger, PlanMap, Release, Ride, Stay, Task, TaskData, Topic, Unit, WeddingConfig } from "./types";
 
 /** Vorschau ohne Supabase: alles in localStorage dieses Browsers. Gleiche Regeln wie die RPCs. */
 const KEY = "rugenhof.demo.v2";
@@ -14,7 +14,14 @@ type DemoDb = {
   passengers: (Passenger & { secret: string })[];
   topics: Topic[];
   tasks: Task[];
+  guests: Guest[];
 };
+
+function seedGuests(): Guest[] {
+  const now = new Date().toISOString();
+  const G = (name: string, age: Guest["age"], side: Guest["side"], note = "", invited = false): Guest => ({ id: uuid(), name, age, side, note, invited, createdAt: now });
+  return [G("Beispiel: Oma Inge", "adult", "schlumpfine", "kommt mit Rollator", true), G("Beispiel: Jonas", "adult", "matschi"), G("Beispiel: Mia", "child", "beide"), G("Beispiel: Paul", "baby", "beide")];
+}
 
 function seedTasks(): TaskData {
   const now = new Date().toISOString();
@@ -75,6 +82,7 @@ function seed(): DemoDb {
     ],
     passengers: [{ id: uuid(), secret: newSecret(), rideId: offer.id, name: "Beispiel: Mia", persons: 1, contact: "", note: "" }],
     ...seedTasks(),
+    guests: seedGuests(),
   };
 }
 
@@ -91,9 +99,11 @@ export function makeDemoApi(): Api {
   }
   if (!db?.units || !db.rides) db = seed();
   if (!db.tasks || !db.topics) Object.assign(db, seedTasks());
+  if (!db.guests) db.guests = seedGuests();
   // Ältere Demo-Stände ohne Reihenfolge/Beschreibung
   db.tasks.forEach((t, i) => { t.order ??= i; t.helpers ??= []; t.checklist ??= []; t.costPlanned ??= null; t.costActual ??= null; t.waitingFor ??= ""; });
   db.topics.forEach((t) => { t.description ??= ""; });
+  db.guests.forEach((g) => { g.invited ??= false; });
   const persist = () => {
     try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* privat/voll */ }
   };
@@ -236,6 +246,23 @@ export function makeDemoApi(): Api {
       db.topics.push(...clone(topics));
       const now = new Date().toISOString();
       db.tasks.push(...clone(tasks).map((t) => ({ ...t, createdAt: now })));
+      return done();
+    },
+    loadGuests: async () => {
+      if (!admin()) throw new Error("permission denied");
+      return clone(db.guests);
+    },
+    saveGuests(gs) {
+      const now = new Date().toISOString();
+      for (const g of gs) {
+        const ex = db.guests.find((x) => x.id === g.id);
+        if (ex) Object.assign(ex, clone(g));
+        else db.guests.push({ ...clone(g), createdAt: now });
+      }
+      return done();
+    },
+    deleteGuest(id) {
+      db.guests = db.guests.filter((x) => x.id !== id);
       return done();
     },
     saveTopic(t) {

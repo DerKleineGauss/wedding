@@ -15,6 +15,7 @@ export const qk = {
   plan: ["plan"] as const,
   rides: ["rides"] as const,
   tasks: ["tasks"] as const,
+  guests: ["guests"] as const,
 };
 
 export const api = (): Api => getApi();
@@ -51,6 +52,10 @@ export function markBrautpaar(on: boolean) {
 
 export function useTasks(enabled: boolean) {
   return useQuery({ queryKey: qk.tasks, queryFn: () => api().loadTasks(), enabled });
+}
+
+export function useGuests(enabled: boolean) {
+  return useQuery({ queryKey: qk.guests, queryFn: () => api().loadGuests(), enabled });
 }
 
 export function usePlan(enabled: boolean) {
