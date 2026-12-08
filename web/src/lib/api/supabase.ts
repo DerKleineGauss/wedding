@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import type { Api, Passenger, Ride, Stay, Unit } from "./types";
+import type { Api, Passenger, Ride, Stay, Task, TaskInput, Topic, Unit } from "./types";
 
 type Row = Record<string, any>;
 
@@ -19,6 +19,20 @@ const mapRide = (r: Row): Ride => ({
 });
 const mapPassenger = (r: Row): Passenger => ({
   id: r.id, rideId: r.ride_id, name: r.name, persons: r.persons, contact: r.contact ?? "", note: r.note ?? "",
+});
+const mapTopic = (r: Row): Topic => ({ id: r.id, name: r.name, description: r.description ?? "", color: r.color ?? 0, order: r.ord ?? 0 });
+const mapTask = (r: Row): Task => ({
+  id: r.id, title: r.title, description: r.description ?? "", status: r.status, topicId: r.topic_id,
+  assignee: r.assignee, due: r.due, helpers: r.helpers ?? [], checklist: r.checklist ?? [],
+  costPlanned: r.cost_planned == null ? null : Number(r.cost_planned), costActual: r.cost_actual == null ? null : Number(r.cost_actual),
+  waitingFor: r.waiting_for ?? "", order: r.ord ?? 0, createdAt: r.created_at,
+});
+
+const topicRow = (t: Topic) => ({ id: t.id, name: t.name, description: t.description, color: t.color, ord: t.order });
+const taskRow = (t: TaskInput) => ({
+  id: t.id, title: t.title, description: t.description, status: t.status, topic_id: t.topicId,
+  assignee: t.assignee, due: t.due, helpers: t.helpers, checklist: t.checklist,
+  cost_planned: t.costPlanned, cost_actual: t.costActual, waiting_for: t.waitingFor, ord: t.order, updated_at: new Date().toISOString(),
 });
 
 /** PostgrestError ist kein Error; für Toasts und Logs vereinheitlichen. */
@@ -137,6 +151,33 @@ export function makeSupabaseApi(rawUrl: string, key: string): Api {
     },
     async adminDeletePassenger(id) {
       chk(await sb.from("ride_passengers").delete().eq("id", id));
+    },
+
+    async loadTasks() {
+      const [tp, t] = await Promise.all([
+        sb.from("task_topics").select("*").order("ord").order("created_at"),
+        sb.from("tasks").select("*").order("created_at"),
+      ]);
+      return { topics: chk(tp).map(mapTopic), tasks: chk(t).map(mapTask) };
+    },
+    async saveTask(t) {
+      chk(await sb.from("tasks").upsert(taskRow(t)));
+    },
+    async importTasks(topics, tasks) {
+      if (topics.length) chk(await sb.from("task_topics").upsert(topics.map(topicRow)));
+      if (tasks.length) chk(await sb.from("tasks").upsert(tasks.map(taskRow)));
+    },
+    async moveTask(id, status, order) {
+      chk(await sb.from("tasks").update({ status, ord: order, updated_at: new Date().toISOString() }).eq("id", id));
+    },
+    async deleteTask(id) {
+      chk(await sb.from("tasks").delete().eq("id", id));
+    },
+    async saveTopic(t) {
+      chk(await sb.from("task_topics").upsert(topicRow(t)));
+    },
+    async deleteTopic(id) {
+      chk(await sb.from("task_topics").delete().eq("id", id));
     },
   };
 }

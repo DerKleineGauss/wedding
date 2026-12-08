@@ -1,5 +1,5 @@
 import { newSecret, uuid } from "../ids";
-import type { Api, Passenger, PlanMap, Release, Ride, Stay, Unit, WeddingConfig } from "./types";
+import type { Api, Passenger, PlanMap, Release, Ride, Stay, Task, TaskData, Topic, Unit, WeddingConfig } from "./types";
 
 /** Vorschau ohne Supabase: alles in localStorage dieses Browsers. Gleiche Regeln wie die RPCs. */
 const KEY = "rugenhof.demo.v2";
@@ -12,7 +12,30 @@ type DemoDb = {
   release: Release;
   rides: (Ride & { secret: string })[];
   passengers: (Passenger & { secret: string })[];
+  topics: Topic[];
+  tasks: Task[];
 };
+
+function seedTasks(): TaskData {
+  const now = new Date().toISOString();
+  const deko: Topic = { id: uuid(), name: "Deko", description: "Farben: Sanddorn und Salbei. Alles, was auf die Tische kommt.", color: 4, order: 0 };
+  const essen: Topic = { id: uuid(), name: "Essen & Trinken", description: "", color: 5, order: 1 };
+  let n = 0;
+  const T = (title: string, status: Task["status"], topic: Topic | null, assignee: Task["assignee"], due: string | null, description = "", helpers: string[] = [], extra: Partial<Task> = {}): Task =>
+    ({ id: uuid(), title, description, status, topicId: topic?.id ?? null, assignee, due, helpers, checklist: [], costPlanned: null, costActual: null, waitingFor: "", order: n++, createdAt: now, ...extra });
+  return {
+    topics: [deko, essen],
+    tasks: [
+      T("Beispiel: Tischdeko ausprobieren", "open", deko, "schlumpfine", "2027-05-01", "Probetisch mit Feldblumen", ["Oma Inge", "Lea"]),
+      T("Beispiel: Caterer anfragen", "doing", essen, "matschi", "2026-12-01", "", [], {
+        waitingFor: "Angebot Caterer B", costPlanned: 4500,
+        checklist: [{ id: "c1", text: "Angebot A", done: true }, { id: "c2", text: "Angebot B", done: false }, { id: "c3", text: "Angebot C", done: false }],
+      }),
+      T("Beispiel: Getränkeliste", "open", essen, "beide", null),
+      T("Beispiel: Save-the-Date verschicken", "done", null, null, null),
+    ],
+  };
+}
 
 const U = (id: string, name: string, group: string, beds: number, max: number, order: number, blocked: string[]): Unit =>
   ({ id, name, group, beds, max, note: "", order, blocked, asOf: "11.11.2026" });
@@ -51,6 +74,7 @@ function seed(): DemoDb {
         timeNote: "vormittags", seats: 1, contact: "lea@example.org", note: "", updatedAt: new Date().toISOString() },
     ],
     passengers: [{ id: uuid(), secret: newSecret(), rideId: offer.id, name: "Beispiel: Mia", persons: 1, contact: "", note: "" }],
+    ...seedTasks(),
   };
 }
 
@@ -66,18 +90,27 @@ export function makeDemoApi(): Api {
     db = null as unknown as DemoDb;
   }
   if (!db?.units || !db.rides) db = seed();
+  if (!db.tasks || !db.topics) Object.assign(db, seedTasks());
+  // Ältere Demo-Stände ohne Reihenfolge/Beschreibung
+  db.tasks.forEach((t, i) => { t.order ??= i; t.helpers ??= []; t.checklist ??= []; t.costPlanned ??= null; t.costActual ??= null; t.waitingFor ??= ""; });
+  db.topics.forEach((t) => { t.description ??= ""; });
   const persist = () => {
     try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* privat/voll */ }
   };
   const done = async () => { persist(); };
-  let admin = false;
+  // Anmeldung gilt pro Tab (sessionStorage), damit sie Seitenwechsel übersteht.
+  const ADMIN = "rugenhof.demo.admin";
+  const admin = () => { try { return sessionStorage.getItem(ADMIN) === "1"; } catch { return false; } };
+  const setAdmin = (v: boolean) => {
+    try { if (v) sessionStorage.setItem(ADMIN, "1"); else sessionStorage.removeItem(ADMIN); } catch { /* privat */ }
+  };
 
   return {
     demo: true,
-    hasSession: async () => admin,
-    isAdmin: async () => admin,
-    signIn: async () => { admin = true; },
-    signOut: async () => { admin = false; },
+    hasSession: async () => admin(),
+    isAdmin: async () => admin(),
+    signIn: async () => setAdmin(true),
+    signOut: async () => setAdmin(false),
 
     loadPublic: async () => clone({ units: db.units, stays: db.stays.map(strip), config: db.config, release: db.release }),
     loadPlan: async () => clone(db.plan),
@@ -177,6 +210,43 @@ export function makeDemoApi(): Api {
     },
     adminDeletePassenger(id) {
       db.passengers = db.passengers.filter((x) => x.id !== id);
+      return done();
+    },
+
+    loadTasks: async () => {
+      if (!admin()) throw new Error("permission denied");
+      return clone({ topics: [...db.topics].sort((a, b) => a.order - b.order), tasks: db.tasks });
+    },
+    saveTask(t) {
+      const ex = db.tasks.find((x) => x.id === t.id);
+      if (ex) Object.assign(ex, clone(t));
+      else db.tasks.push({ ...clone(t), createdAt: new Date().toISOString() });
+      return done();
+    },
+    moveTask(id, status, order) {
+      const ex = db.tasks.find((x) => x.id === id);
+      if (ex) Object.assign(ex, { status, order });
+      return done();
+    },
+    deleteTask(id) {
+      db.tasks = db.tasks.filter((x) => x.id !== id);
+      return done();
+    },
+    importTasks(topics, tasks) {
+      db.topics.push(...clone(topics));
+      const now = new Date().toISOString();
+      db.tasks.push(...clone(tasks).map((t) => ({ ...t, createdAt: now })));
+      return done();
+    },
+    saveTopic(t) {
+      const i = db.topics.findIndex((x) => x.id === t.id);
+      if (i >= 0) db.topics[i] = clone(t);
+      else db.topics.push(clone(t));
+      return done();
+    },
+    deleteTopic(id) {
+      db.topics = db.topics.filter((x) => x.id !== id);
+      for (const t of db.tasks) if (t.topicId === id) t.topicId = null;
       return done();
     },
   };

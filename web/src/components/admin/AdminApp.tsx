@@ -1,6 +1,5 @@
 import { LogOutIcon, PlusIcon } from "lucide-react";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
 import { ConfirmButton } from "@/components/common/ConfirmButton";
 import { Providers } from "@/components/common/Providers";
 import { Field, StayForm, type StayValues } from "@/components/stays/StayForm";
@@ -12,57 +11,16 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { dm, nightsBetween, okDate, pd } from "@/lib/dates";
 import { uuid } from "@/lib/ids";
 import { blockedFor, cleanPlan, cleanStays, diffRelease, diffSize, nightsFor, weddingRange } from "@/lib/plan";
-import { api, qk, queryClient, useIsAdmin, usePlan, usePublic, useRides, useWrite } from "@/lib/queries";
+import { api, qk, queryClient, usePlan, usePublic, useRides, useWrite } from "@/lib/queries";
 import type { AdminStayInput, PlanMap, Stay, Unit } from "@/lib/api/types";
 import { Board } from "./Board";
+import { AdminGate, logout } from "./Login";
 
 export default function AdminIsland() {
   return (
     <Providers>
-      <Admin />
+      <AdminGate><Dashboard /></AdminGate>
     </Providers>
-  );
-}
-
-function Admin() {
-  const adminQ = useIsAdmin();
-  if (adminQ.isPending) return <p className="text-muted-foreground">Prüfe Anmeldung …</p>;
-  if (!adminQ.data) return <Login />;
-  return <Dashboard />;
-}
-
-function Login() {
-  const [email, setEmail] = useState("");
-  const [pw, setPw] = useState("");
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: { preventDefault(): void }) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      await api().signIn(email.trim(), pw);
-      const ok = await api().isAdmin();
-      if (!ok) {
-        await api().signOut();
-        toast.error("Mit diesem Konto könnt ihr die Zuteilung nicht bearbeiten.");
-      } else {
-        setPw("");
-        await queryClient.invalidateQueries({ queryKey: qk.admin });
-        toast.success("Angemeldet.");
-      }
-    } catch {
-      toast.error("Anmeldung fehlgeschlagen. Prüft E-Mail und Passwort.");
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <form onSubmit={submit} className="grid max-w-md gap-4 rounded-2xl border bg-card p-6 shadow-soft">
-      <h2 className="text-xl font-bold">Anmeldung für das Brautpaar</h2>
-      {api().demo && <p className="text-sm text-warn">Vorschau-Modus: Hier funktionieren beliebige Eingaben.</p>}
-      <Field label="E-Mail" id="l-email"><Input id="l-email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-      <Field label="Passwort" id="l-pw"><Input id="l-pw" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
-      <Button type="submit" size="lg" disabled={busy || (!api().demo && (!email || !pw))}>{busy ? "Meldet an …" : "Anmelden"}</Button>
-    </form>
   );
 }
 
@@ -88,12 +46,6 @@ function Dashboard() {
       return next;
     });
     assign.mutate({ stayId, unitId });
-  };
-
-  const logout = async () => {
-    await api().signOut();
-    queryClient.setQueryData(qk.admin, false);
-    queryClient.removeQueries({ queryKey: qk.plan });
   };
 
   if (pub.isPending || planQ.isPending) return <p className="text-muted-foreground">Wird geladen …</p>;

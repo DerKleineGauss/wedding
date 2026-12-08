@@ -1,0 +1,16 @@
+---
+import Base from "@/layouts/Base.astro";
+import TaskApp from "@/components/tasks/TaskApp";
+---
+
+<Base title="Aufgaben">
+  <div class="container-page grid gap-6 pt-10">
+    <div class="grid gap-2">
+      <p class="eyebrow">Nur für euch</p>
+      <h1 class="text-[clamp(30px,5vw,44px)] font-bold">Aufgaben</h1>
+    </div>
+    <TaskApp client:only="react">
+      <div slot="fallback" class="h-96 animate-pulse rounded-2xl bg-secondary"></div>
+    </TaskApp>
+  </div>
+</Base>

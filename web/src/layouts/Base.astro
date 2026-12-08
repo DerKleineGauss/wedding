@@ -11,11 +11,15 @@ interface Props {
 const { title, description = "Unsere Hochzeit auf dem Rugenhof, Rügen, 16.–18. August 2027.", overlayNav = false } = Astro.props;
 const path = Astro.url.pathname.replace(/\/$/, "") || "/";
 const nav = [
-  { href: "/", label: "Start", short: "Start" },
-  { href: "/unterkunft", label: "Unterkunft", short: "Unterkunft" },
-  { href: "/fahrgemeinschaft", label: "Fahrgemeinschaft", short: "Fahrten" },
-  { href: "/ruegen", label: "Rügen erleben", short: "Rügen" },
+  { href: "/unterkunft", label: "Unterkunft" },
+  { href: "/fahrgemeinschaft", label: "Fahrgemeinschaft" },
+  { href: "/ruegen", label: "Rügen erleben" },
+  // Nur eingeblendet, wenn in diesem Browser das Brautpaar angemeldet ist (siehe markBrautpaar)
+  { href: "/aufgaben", label: "Aufgaben", brautpaar: true },
 ];
+const linkCls = overlayNav
+  ? "hover:bg-white/15 aria-[current=page]:bg-white/20"
+  : "hover:bg-secondary aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground";
 ---
 
 <!doctype html>
@@ -38,26 +42,65 @@ const nav = [
     >
       <nav class="container-page flex h-16 items-center gap-3 sm:gap-6" aria-label="Hauptnavigation">
         <a href="/" class="shrink-0 font-heading text-lg font-bold tracking-tight whitespace-nowrap">Rugenhof <span class="text-sanddorn">2027</span></a>
-        <ul class="ml-auto flex items-center gap-1 overflow-x-auto text-sm font-semibold">
+        <ul class="ml-auto hidden items-center gap-1 text-sm font-semibold md:flex">
           {
-            nav.slice(1).map((n) => (
-              <li>
-                <a
-                  href={n.href}
-                  aria-current={path === n.href ? "page" : undefined}
-                  class:list={[
-                    "inline-flex h-9 items-center rounded-full px-2.5 whitespace-nowrap transition-colors sm:px-3.5",
-                    overlayNav ? "hover:bg-white/15 aria-[current=page]:bg-white/20" : "hover:bg-secondary aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground",
-                  ]}
-                >
-                  <span class="sm:hidden">{n.short}</span><span class="hidden sm:inline">{n.label}</span>
+            nav.map((n) => (
+              <li hidden={n.brautpaar} data-brautpaar={n.brautpaar ? "" : undefined}>
+                <a href={n.href} aria-current={path === n.href ? "page" : undefined} class:list={["inline-flex h-9 items-center rounded-full px-3.5 whitespace-nowrap transition-colors", linkCls]}>
+                  {n.label}
                 </a>
               </li>
             ))
           }
         </ul>
+        <button
+          id="nav-toggle"
+          type="button"
+          class:list={["group -mr-2 ml-auto inline-flex size-11 items-center justify-center rounded-full md:hidden", overlayNav ? "hover:bg-white/15" : "hover:bg-secondary"]}
+          aria-expanded="false"
+          aria-controls="nav-menu"
+          aria-label="Menü öffnen"
+        >
+          <svg class="size-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <path class="group-aria-expanded:hidden" d="M4 7h16M4 12h16M4 17h16" />
+            <path class="hidden group-aria-expanded:block" d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
       </nav>
+      <div id="nav-menu" hidden class="absolute inset-x-0 top-16 border-b bg-background text-foreground shadow-lg md:hidden">
+        <ul class="container-page grid gap-1 py-3 text-base font-semibold">
+          {
+            nav.map((n) => (
+              <li hidden={n.brautpaar} data-brautpaar={n.brautpaar ? "" : undefined}>
+                <a href={n.href} aria-current={path === n.href ? "page" : undefined} class="flex h-12 items-center rounded-xl px-4 hover:bg-secondary aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground">
+                  {n.label}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
     </header>
+    <script is:inline>
+      try {
+        if (localStorage.getItem("rugenhof.brautpaar") === "1")
+          document.querySelectorAll("[data-brautpaar]").forEach((el) => (el.hidden = false));
+      } catch {}
+      (() => {
+        const btn = document.getElementById("nav-toggle");
+        const menu = document.getElementById("nav-menu");
+        if (!btn || !menu) return;
+        const set = (open) => {
+          menu.hidden = !open;
+          btn.setAttribute("aria-expanded", String(open));
+          btn.setAttribute("aria-label", open ? "Menü schließen" : "Menü öffnen");
+        };
+        btn.addEventListener("click", () => set(menu.hidden));
+        document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { set(false); btn.focus(); } });
+        document.addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target) && !btn.contains(e.target)) set(false); });
+        matchMedia("(min-width: 48rem)").addEventListener("change", (m) => m.matches && set(false));
+      })();
+    </script>
 
     <main>
       <slot />

@@ -14,6 +14,7 @@ export const qk = {
   admin: ["admin"] as const,
   plan: ["plan"] as const,
   rides: ["rides"] as const,
+  tasks: ["tasks"] as const,
 };
 
 export const api = (): Api => getApi();
@@ -25,10 +26,31 @@ export function usePublic() {
 export function useIsAdmin() {
   return useQuery({
     queryKey: qk.admin,
-    queryFn: async () => (await api().hasSession()) && (await api().isAdmin()),
+    queryFn: async () => {
+      const ok = (await api().hasSession()) && (await api().isAdmin());
+      markBrautpaar(ok);
+      return ok;
+    },
     staleTime: Infinity,
     refetchInterval: false,
   });
+}
+
+/**
+ * Merkt sich im Browser, dass hier das Brautpaar angemeldet war, und blendet die
+ * Navigationspunkte mit [data-brautpaar] ein/aus. Nur Komfort: geschützt sind die Daten per RLS.
+ */
+export const BRAUTPAAR_KEY = "rugenhof.brautpaar";
+export function markBrautpaar(on: boolean) {
+  try {
+    if (on) localStorage.setItem(BRAUTPAAR_KEY, "1");
+    else localStorage.removeItem(BRAUTPAAR_KEY);
+  } catch { /* privat */ }
+  document.querySelectorAll<HTMLElement>("[data-brautpaar]").forEach((el) => { el.hidden = !on; });
+}
+
+export function useTasks(enabled: boolean) {
+  return useQuery({ queryKey: qk.tasks, queryFn: () => api().loadTasks(), enabled });
 }
 
 export function usePlan(enabled: boolean) {

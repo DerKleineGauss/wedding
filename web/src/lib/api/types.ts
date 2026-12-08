@@ -68,6 +68,38 @@ export type RideData = { rides: Ride[]; passengers: Passenger[] };
 export type RideInput = Omit<Ride, "updatedAt"> & { secret: string };
 export type PassengerInput = Passenger & { secret: string };
 
+export type ChecklistItem = { id: string; text: string; done: boolean };
+
+export type TaskStatus = "open" | "doing" | "done";
+export type Assignee = "matschi" | "schlumpfine" | "beide";
+
+/** Parent einer Aufgabe. color = Index in die Hausfarben u0–u6. */
+export type Topic = { id: string; name: string; description: string; color: number; order: number };
+
+export type Task = {
+  id: string;
+  title: string;
+  description: string;
+  status: TaskStatus;
+  topicId: string | null;
+  assignee: Assignee | null;
+  due: string | null;
+  /** Mithelfer, freie Namen */
+  helpers: string[];
+  checklist: ChecklistItem[];
+  /** EUR, null = keine Angabe */
+  costPlanned: number | null;
+  costActual: number | null;
+  /** Leer = wartet auf nichts */
+  waitingFor: string;
+  /** Reihenfolge innerhalb der Spalte (aufsteigend, Fractional Index). */
+  order: number;
+  createdAt: string;
+};
+
+export type TaskData = { topics: Topic[]; tasks: Task[] };
+export type TaskInput = Omit<Task, "createdAt">;
+
 export interface Api {
   readonly demo: boolean;
   hasSession(): Promise<boolean>;
@@ -94,4 +126,15 @@ export interface Api {
   leaveRide(id: string, secret: string): Promise<void>;
   adminDeleteRide(id: string): Promise<void>;
   adminDeletePassenger(id: string): Promise<void>;
+
+  /** Nur Admins (RLS). */
+  loadTasks(): Promise<TaskData>;
+  saveTask(t: TaskInput): Promise<void>;
+  /** Spalte und/oder Position ändern. */
+  moveTask(id: string, status: TaskStatus, order: number): Promise<void>;
+  deleteTask(id: string): Promise<void>;
+  saveTopic(t: Topic): Promise<void>;
+  /** Mehrere neue Themen und Aufgaben in einem Rutsch (Vorlage). */
+  importTasks(topics: Topic[], tasks: TaskInput[]): Promise<void>;
+  deleteTopic(id: string): Promise<void>;
 }
