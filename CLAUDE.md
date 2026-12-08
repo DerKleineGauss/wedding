@@ -16,7 +16,8 @@ Angebote („Ich biete Plätze“) und Gesuche („Ich suche eine Mitfahrt“) m
 ### Aufgaben-Board (`/aufgaben`, umgesetzt, Migration muss noch laufen)
 Nur fürs Brautpaar. Komponenten in `components/tasks/` (TaskApp = Shell/Filter/Tabs, Board, TaskDialog, TopicsDialog, TemplateDialog, Views, common), reine Logik in `lib/tasks.ts` (Vitest).
 - Ansichten: Board (Offen / In Arbeit / Erledigt, dnd-kit + `@dnd-kit/sortable`, mobil Status-Select), Zeitplan (Überfällig, pro Monat, Hochzeitsmonat markiert, ohne Datum), Mithelfer (pro Person), Budget (geplant/tatsächlich pro Thema). Filter (Person, Thema, Suche über alle Textfelder, „Wartet“) gelten für alle Ansichten.
-- Aufgabe: Titel, Beschreibung, Thema (Parent mit Name, Beschreibung, Farbe), Zuständig (Matschi/Schlumpfine/Beide/niemand; „Beide“ zählt im Personenfilter für beide), Mithelfer (`helpers text[]`), Fälligkeit (Schnellwahl relativ zur Hochzeit aus `config.wedding_from`, Fallback 16.08.2027), Wartet auf, Checkliste (`checklist jsonb`), Kosten geplant/tatsächlich (`numeric`, Eingabe deutsch formatiert).
+- Aufgabe: Titel, Beschreibung, Thema (Parent mit Name, Beschreibung, Farbe), Zuständig (Matschi/Schlumpfine/Beide/niemand; „Beide“ zählt im Personenfilter für beide), Mithelfer (`helpers text[]`), Fälligkeit (Schnellwahl relativ zur Hochzeit aus `config.wedding_from`, Fallback 16.08.2027), Wartet auf, Checkliste (`checklist jsonb`), Kosten geplant/tatsächlich (`numeric`, Eingabe deutsch formatiert), Anhänge (`components/tasks/Attachments.tsx`).
+- Anhänge: privater Storage-Bucket `task-files` (25 MB/Datei, max. 20 pro Aufgabe), Pfad `<task_id>/<file_id>-<safeFileName>`, Metadaten in `task_files` (Cascade bei Aufgabe; Storage-Objekte löscht `deleteTask` vorher selbst). Anzeige/Download über signierte URLs (1 h, `?download=` für Dateinamen). Bei neuer Aufgabe werden Dateien vorgemerkt und nach dem Anlegen hochgeladen. Demo: Data-URLs im localStorage, max. 1 MB.
 - Reihenfolge per `tasks.ord` (Fractional Index; bei Gleichstand wird die Spalte neu durchnummeriert; neue Aufgaben/Spaltenwechsel per Dialog oder Select ans Ende).
 - Vorlage: `src/data/taskTemplate.ts` (18 Themen des Brautpaars, Aufgaben mit Wochen vor der Hochzeit). Import per Auswahl-Dialog, Themen per Name wiederverwendet, vorhandene Titel übersprungen (`planTemplateImport`, `Api.importTasks` als Batch-Upsert).
 - Navigationspunkt ist per `hidden` + `[data-brautpaar]` versteckt und wird eingeblendet, wenn `localStorage["rugenhof.brautpaar"]` gesetzt ist (`markBrautpaar` in `lib/queries.ts`). Reiner Komfort, Schutz über RLS. Login geteilt mit `/brautpaar` (`components/admin/Login.tsx`). Demo-Login gilt pro Tab (sessionStorage `rugenhof.demo.admin`).
@@ -37,14 +38,14 @@ Infoseiten (Ablauf, Anreise, FAQ), Zu-/Absage mit Essenswünschen und Allergien 
   - Bilder: `src/assets/img` über `astro:assets` (`<Picture>`, AVIF/WebP). Rohfotos in `website/assets/` (gitignored, teils HEIC; sharp liest kein HEIC).
   - Fonts self-hosted über Fontsource (kein Google-Fonts-Request, DSGVO).
 - Env: `web/.env` (gitignored) mit `PUBLIC_SUPABASE_URL`, `PUBLIC_SUPABASE_KEY` (publishable). Ohne Werte: Demo-Modus. Auf Netlify bricht der Build ab, wenn sie fehlen (`astro.config.mjs`).
-- `supabase/migrations/`: `…_init.sql` (= `setup.sql`), `…_rides.sql`, `…_tasks.sql`, `…_guests.sql`. Werden manuell im SQL-Editor ausgeführt (keine CLI-Verknüpfung).
+- `supabase/migrations/`: `…_init.sql` (= `setup.sql`), `…_rides.sql`, `…_tasks.sql`, `…_guests.sql`, `…_task_files.sql` (inkl. Bucket + `storage.objects`-Policies). Werden manuell im SQL-Editor ausgeführt (keine CLI-Verknüpfung).
 - Hosting: Netlify, `netlify.toml` (base `web`, publish `dist`, Header `X-Robots-Tag: noindex`). DB/Auth: Supabase (Free, Frankfurt).
 - `website/`: alte Vanilla-Seite, bleibt bis zur Umstellung auf Netlify als Referenz.
 - Node: portabel ohne Admin unter `%LOCALAPPDATA%\Programs\node-v26.13.1-win-x64` (User-PATH).
 - Unterkunftsdaten von https://rugenhof.de/preise-verfuegbarkeit/ (Stand 11.11.2026, `units.blocked`). Einheiten: Lütt Hecht, Groot Hecht (Haus Hecht), Flussbarsch, Boddenbarsch (Haus Barsch), Haus Plötz, FeWo Boddenkieker. Ungeklärt: ob Teile eines Hauses getrennt buchbar sind.
 
 ## Datenmodell und Sicherheit
-- Tabellen: `admins(email)`, `units`, `stays`, `assignments`, `config`(id=1), `release`(id=1, `released`, `map` jsonb), `rides`, `ride_passengers`, `task_topics`, `tasks`, `guests` (nur Admin, kein anon-Zugriff).
+- Tabellen: `admins(email)`, `units`, `stays`, `assignments`, `config`(id=1), `release`(id=1, `released`, `map` jsonb), `rides`, `ride_passengers`, `task_topics`, `tasks`, `task_files`, `guests` (nur Admin, kein anon-Zugriff).
 - Muster für alle Gast-Daten: geheimes `secret` pro Zeile, Gäste lesen nur `*_public`-Views ohne Secret und schreiben ausschließlich über security-definer-RPCs mit Secret-Prüfung: `save_stay`/`delete_stay` (Limit 300), `save_ride`/`delete_ride` (Limit 300), `join_ride`/`leave_ride` (Limit 600, `select … for update` gegen Überbuchung).
 - `assignments` nur für Admins lesbar. Gäste sehen die Zuteilung nur über `release.map` (Kopie beim Freigeben). Das Board zeigt vor dem Veröffentlichen ein Diff.
 - Admin = Supabase-Auth (E-Mail/Passwort) + Eintrag in `admins`, geprüft über `is_admin()`. Öffentliche Registrierung in Supabase aus.

@@ -23,6 +23,9 @@ export function errorText(e: unknown): string {
   if (/ride full/i.test(m)) return "In diesem Auto sind nicht mehr genug Plätze frei.";
   if (/seats below/i.test(m)) return "Es fahren schon mehr Leute mit, als Plätze übrig wären.";
   if (/ride not found/i.test(m)) return "Dieses Angebot gibt es nicht mehr.";
+  if (/demo file too large/i.test(m)) return "Im Demo-Modus gehen nur kleine Dateien (bis 1 MB).";
+  if (/exceeded the maximum|too large|payload|413/i.test(m)) return "Die Datei ist zu groß (höchstens 25 MB).";
+  if (/bucket not found/i.test(m)) return "Anhänge sind noch nicht eingerichtet: Migration „task_files“ in Supabase ausführen.";
   if (/limit/i.test(m)) return "Es sind schon sehr viele Einträge vorhanden. Bitte meldet euch beim Brautpaar.";
   if (/row-level security|permission|jwt|401|403/i.test(m)) return "Dafür fehlt die Berechtigung.";
   return "Das hat nicht geklappt. Prüfe deine Verbindung und versuch es noch einmal.";

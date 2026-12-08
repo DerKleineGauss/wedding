@@ -13,7 +13,8 @@ import { okDate } from "@/lib/dates";
 import { uuid } from "@/lib/ids";
 import { api, useWrite } from "@/lib/queries";
 import { ASSIGNEES, STATUSES, addHelper, dueFromWeeks, endOrder, euroInput, knownHelpers, parseEuro, relLabel } from "@/lib/tasks";
-import type { Assignee, ChecklistItem, Task, TaskInput, TaskStatus, Topic } from "@/lib/api/types";
+import type { Assignee, ChecklistItem, Task, TaskFile, TaskInput, TaskStatus, Topic } from "@/lib/api/types";
+import { Attachments, useUploadFiles } from "./Attachments";
 import { inv, selectCls, type Editing } from "./common";
 
 const euroField = z.string().refine((s) => !Number.isNaN(parseEuro(s)), "Bitte einen Betrag wie 1.250,00 eingeben.");
@@ -36,17 +37,21 @@ type TaskValues = z.infer<typeof taskSchema>;
 /** Schnellwahl für Fälligkeiten relativ zur Hochzeit (Wochen vorher). */
 const QUICK_WEEKS = [52, 26, 12, 8, 4, 2, 1];
 
-export function TaskDialog({ editing, tasks, topics, wedding, defaultTopic, onClose }: {
-  editing: Editing; tasks: Task[]; topics: Topic[]; wedding: string; defaultTopic: string | null; onClose: () => void;
+export function TaskDialog({ editing, tasks, topics, files, wedding, defaultTopic, onClose }: {
+  editing: Editing; tasks: Task[]; topics: Topic[]; files: TaskFile[]; wedding: string; defaultTopic: string | null; onClose: () => void;
 }) {
   const existing = editing && "id" in editing ? editing : null;
   const save = useWrite((t: TaskInput) => api().saveTask(t), { ok: existing ? "Aufgabe gespeichert." : "Aufgabe angelegt.", invalidate: inv });
   const del = useWrite((id: string) => api().deleteTask(id), { ok: "Aufgabe gelöscht.", invalidate: inv });
+  const upload = useUploadFiles();
+  // Neue Aufgabe: Dateien vormerken und nach dem Anlegen hochladen
+  const [pending, setPending] = useState<File[]>([]);
 
   const form = useForm<TaskValues>({ resolver: zodResolver(taskSchema) });
   const { register, handleSubmit, formState, watch, setValue, reset } = form;
   useEffect(() => {
     if (!editing) return;
+    setPending([]);
     reset({
       title: existing?.title ?? "",
       description: existing?.description ?? "",
@@ -83,7 +88,12 @@ export function TaskDialog({ editing, tasks, topics, wedding, defaultTopic, onCl
         costActual: parseEuro(v.costActual),
         order,
       },
-      { onSuccess: onClose },
+      {
+        onSuccess: () => {
+          if (pending.length) upload.mutate({ taskId: id, files: pending });
+          onClose();
+        },
+      },
     );
   };
 
@@ -141,6 +151,7 @@ export function TaskDialog({ editing, tasks, topics, wedding, defaultTopic, onCl
             <Input id="t-wait" maxLength={80} {...register("waitingFor")} />
           </Field>
           <ChecklistEditor value={watch("checklist") ?? []} onChange={(v) => set("checklist", v)} />
+          <Attachments taskId={existing?.id ?? null} files={existing ? files.filter((f) => f.taskId === existing.id) : []} pending={pending} onPending={setPending} />
           <div className="grid grid-cols-2 gap-4">
             <Field label="Kosten geplant (€)" id="t-cp" error={err.costPlanned?.message}>
               <Input id="t-cp" inputMode="decimal" placeholder="0" {...register("costPlanned")} />
@@ -152,7 +163,9 @@ export function TaskDialog({ editing, tasks, topics, wedding, defaultTopic, onCl
           <Pills label="Status" value={watch("status")} onChange={(v) => set("status", v as TaskStatus)} options={STATUSES} />
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <Button type="submit" size="lg" disabled={save.isPending}>{save.isPending ? "Speichert …" : existing ? "Speichern" : "Anlegen"}</Button>
-            {existing && <ConfirmButton variant="ghost" onConfirm={() => del.mutate(existing.id, { onSuccess: onClose })}>Löschen</ConfirmButton>}
+            {existing && (
+              <ConfirmButton variant="ghost" onConfirm={() => del.mutate(existing.id, { onSuccess: onClose })} armedLabel={files.some((f) => f.taskId === existing.id) ? "Mit allen Anhängen löschen?" : undefined}>Löschen</ConfirmButton>
+            )}
           </div>
         </form>
       </DialogContent>

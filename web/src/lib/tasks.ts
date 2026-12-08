@@ -212,3 +212,38 @@ export function planTemplateImport(
   }
   return { topics: newTopics, tasks: out };
 }
+
+/* ---------------------------------------------------------- Anhänge */
+
+export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+export const MAX_FILES_PER_TASK = 20;
+
+/** Storage-Schlüssel vertragen nur einfache Zeichen: Umlaute umschreiben, Rest durch "_" ersetzen. */
+export function safeFileName(name: string): string {
+  const s = name
+    .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/Ä/g, "Ae").replace(/Ö/g, "Oe").replace(/Ü/g, "Ue").replace(/ß/g, "ss")
+    .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\w.-]+/g, "_").replace(/_+/g, "_").replace(/^[._]+/, "");
+  return (s || "datei").slice(-100);
+}
+
+const fmtSize = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${fmtSize.format(n / 1024)} KB`;
+  return `${fmtSize.format(n / 1024 / 1024)} MB`;
+}
+
+/** Bilder, die Browser direkt anzeigen (HEIC z. B. nicht). */
+export const isPreviewable = (mime: string) => /^image\/(jpeg|png|webp|gif|avif|svg\+xml)$/.test(mime);
+
+/** Welche Dateien hochgeladen werden dürfen; der Rest mit Grund. */
+export function checkUploads(files: { name: string; size: number }[], existing: number): { ok: number[]; rejected: string[] } {
+  const ok: number[] = [], rejected: string[] = [];
+  files.forEach((f, i) => {
+    if (f.size > MAX_FILE_BYTES) rejected.push(`${f.name}: größer als 25 MB`);
+    else if (existing + ok.length >= MAX_FILES_PER_TASK) rejected.push(`${f.name}: höchstens ${MAX_FILES_PER_TASK} Anhänge pro Aufgabe`);
+    else ok.push(i);
+  });
+  return { ok, rejected };
+}

@@ -4,7 +4,7 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { CalendarIcon, GripVerticalIcon, HourglassIcon, ListChecksIcon, PlusIcon, UsersIcon } from "lucide-react";
+import { CalendarIcon, GripVerticalIcon, HourglassIcon, ListChecksIcon, PaperclipIcon, PlusIcon, UsersIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { dm } from "@/lib/dates";
@@ -30,6 +30,8 @@ function insertAt(list: string[], id: string, over: string): string[] {
 type Props = {
   tasks: Task[];
   topics: Topic[];
+  /** Anzahl Anhänge pro Aufgabe */
+  fileCounts: Map<string, number>;
   wedding: string;
   onMove: (m: Move[]) => void;
   onStatus: (id: string, s: TaskStatus) => void;
@@ -42,7 +44,7 @@ type Props = {
  * Während des Ziehens hält `cols` die Vorschau; beim Loslassen wird aus den Nachbarn eine neue Position berechnet.
  * Bei aktivem Filter sind die Nachbarn die sichtbaren Karten; die Gesamtreihenfolge bleibt trotzdem stimmig.
  */
-export function Board({ tasks, topics, wedding, onMove, onStatus, onOpen, onAdd }: Props) {
+export function Board({ tasks, topics, fileCounts, wedding, onMove, onStatus, onOpen, onAdd }: Props) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
@@ -107,13 +109,13 @@ export function Board({ tasks, topics, wedding, onMove, onStatus, onOpen, onAdd 
           <Column key={s.id} id={s.id} title={s.label} items={view[s.id]} onAdd={() => onAdd(s.id)}>
             {view[s.id].map((tid) => {
               const t = byId.get(tid);
-              return t ? <TaskCard key={tid} task={t} topics={topics} today={today} wedding={wedding} onOpen={onOpen} onStatus={onStatus} /> : null;
+              return t ? <TaskCard key={tid} task={t} topics={topics} files={fileCounts.get(tid) ?? 0} today={today} wedding={wedding} onOpen={onOpen} onStatus={onStatus} /> : null;
             })}
           </Column>
         ))}
       </div>
       <DragOverlay dropAnimation={null}>
-        {dragged ? <CardFace task={dragged} topics={topics} today={today} wedding={wedding} lifted /> : null}
+        {dragged ? <CardFace task={dragged} topics={topics} files={fileCounts.get(dragged.id) ?? 0} today={today} wedding={wedding} lifted /> : null}
       </DragOverlay>
     </DndContext>
   );
@@ -142,7 +144,7 @@ function Column({ id, title, items, onAdd, children }: { id: TaskStatus; title: 
   );
 }
 
-type CardProps = { task: Task; topics: Topic[]; today: string; wedding: string; onOpen?: (t: Task) => void; onStatus?: (id: string, s: TaskStatus) => void };
+type CardProps = { task: Task; topics: Topic[]; files: number; today: string; wedding: string; onOpen?: (t: Task) => void; onStatus?: (id: string, s: TaskStatus) => void };
 
 function TaskCard(p: CardProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: p.task.id });
@@ -153,7 +155,7 @@ function TaskCard(p: CardProps) {
   );
 }
 
-function CardFace({ task: t, topics, today, wedding, onOpen, onStatus, handle, lifted }: CardProps & { handle?: Record<string, unknown>; lifted?: boolean }) {
+function CardFace({ task: t, topics, files, today, wedding, onOpen, onStatus, handle, lifted }: CardProps & { handle?: Record<string, unknown>; lifted?: boolean }) {
   const overdue = isOverdue(t, today);
   const cl = checklistProgress(t.checklist);
   return (
@@ -189,6 +191,11 @@ function CardFace({ task: t, topics, today, wedding, onOpen, onStatus, handle, l
           {cl.total > 0 && (
             <span className={cn("inline-flex items-center gap-1 tabular", cl.done === cl.total ? "text-ok" : "text-muted-foreground")} title="Checkliste">
               <ListChecksIcon className="size-3" /> {cl.done}/{cl.total}
+            </span>
+          )}
+          {files > 0 && (
+            <span className="inline-flex items-center gap-1 tabular text-muted-foreground" title={files === 1 ? "1 Anhang" : `${files} Anhänge`}>
+              <PaperclipIcon className="size-3" /> {files}
             </span>
           )}
           {t.helpers.length > 0 && (

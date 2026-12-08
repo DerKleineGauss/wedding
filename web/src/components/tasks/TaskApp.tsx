@@ -36,6 +36,12 @@ function Tasks() {
   const wedding = okDate(wf) ? wf : WEDDING_FALLBACK;
   const topics = q.data?.topics ?? [];
   const tasks = q.data?.tasks ?? [];
+  const files = q.data?.files ?? [];
+  const fileCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const f of files) m.set(f.taskId, (m.get(f.taskId) ?? 0) + 1);
+    return m;
+  }, [files]);
 
   const [who, setWho] = useState<AssigneeFilter>("alle");
   const [topic, setTopic] = useState("alle");
@@ -148,6 +154,7 @@ function Tasks() {
           <Board
             tasks={visible}
             topics={topics}
+            fileCounts={fileCounts}
             wedding={wedding}
             onMove={onMove}
             onStatus={(id, status) => onMove([{ id, status, order: endOrder(tasks, status, id) }])}
@@ -160,7 +167,7 @@ function Tasks() {
         <TabsContent value="budget" className="pt-3"><BudgetView tasks={visible} {...rowProps} /></TabsContent>
       </Tabs>
 
-      <TaskDialog editing={editing} tasks={tasks} topics={topics} wedding={wedding} defaultTopic={activeTopic?.id ?? null} onClose={() => setEditing(null)} />
+      <TaskDialog editing={editing} tasks={tasks} topics={topics} files={files} wedding={wedding} defaultTopic={activeTopic?.id ?? null} onClose={() => setEditing(null)} />
       <TopicsDialog open={dialog === "topics"} topics={topics} tasks={tasks} onClose={() => setDialog(null)} />
       <TemplateDialog open={dialog === "template"} topics={topics} tasks={tasks} wedding={wedding} onClose={() => setDialog(null)} />
     </div>

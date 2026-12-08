@@ -1,5 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
-import type { Api, Guest, Passenger, Ride, Stay, Task, TaskInput, Topic, Unit } from "./types";
+import { uuid } from "../ids";
+import { safeFileName } from "../tasks";
+import type { Api, Guest, Passenger, Ride, Stay, Task, TaskFile, TaskInput, Topic, Unit } from "./types";
 
 type Row = Record<string, any>;
 
@@ -34,6 +36,9 @@ const taskRow = (t: TaskInput) => ({
   assignee: t.assignee, due: t.due, helpers: t.helpers, checklist: t.checklist,
   cost_planned: t.costPlanned, cost_actual: t.costActual, waiting_for: t.waitingFor, ord: t.order, updated_at: new Date().toISOString(),
 });
+
+const mapFile = (r: Row): TaskFile => ({ id: r.id, taskId: r.task_id, name: r.name, path: r.path, size: Number(r.size), mime: r.mime ?? "", createdAt: r.created_at });
+const BUCKET = "task-files";
 
 const mapGuest = (r: Row): Guest => ({ id: r.id, name: r.name, age: r.age, side: r.side, note: r.note ?? "", invited: !!r.invited, createdAt: r.created_at });
 
@@ -156,11 +161,13 @@ export function makeSupabaseApi(rawUrl: string, key: string): Api {
     },
 
     async loadTasks() {
-      const [tp, t] = await Promise.all([
+      const [tp, t, f] = await Promise.all([
         sb.from("task_topics").select("*").order("ord").order("created_at"),
         sb.from("tasks").select("*").order("created_at"),
+        sb.from("task_files").select("*").order("created_at"),
       ]);
-      return { topics: chk(tp).map(mapTopic), tasks: chk(t).map(mapTask) };
+      // Ohne Migration "task_files" weiter nutzbar, nur ohne Anhänge
+      return { topics: chk(tp).map(mapTopic), tasks: chk(t).map(mapTask), files: f.error ? [] : (f.data ?? []).map(mapFile) };
     },
     async saveTask(t) {
       chk(await sb.from("tasks").upsert(taskRow(t)));
@@ -173,7 +180,31 @@ export function makeSupabaseApi(rawUrl: string, key: string): Api {
       chk(await sb.from("tasks").update({ status, ord: order, updated_at: new Date().toISOString() }).eq("id", id));
     },
     async deleteTask(id) {
+      // Dateien zuerst aus dem Storage entfernen; die Zeilen in task_files löscht die DB per Cascade
+      const f = await sb.from("task_files").select("path").eq("task_id", id);
+      const paths = (f.data ?? []).map((r: Row) => r.path as string);
+      if (paths.length) chk(await sb.storage.from(BUCKET).remove(paths));
       chk(await sb.from("tasks").delete().eq("id", id));
+    },
+    async uploadTaskFile(taskId, file) {
+      const id = uuid();
+      const path = `${taskId}/${id}-${safeFileName(file.name)}`;
+      chk(await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type || "application/octet-stream", upsert: false }));
+      const r = await sb.from("task_files").insert({ id, task_id: taskId, name: file.name.slice(0, 200) || "Datei", path, size: file.size, mime: file.type });
+      if (r.error) {
+        await sb.storage.from(BUCKET).remove([path]);
+        throw new DbError(r.error);
+      }
+    },
+    async taskFileUrls(files) {
+      if (!files.length) return {};
+      const data = chk(await sb.storage.from(BUCKET).createSignedUrls(files.map((f) => f.path), 3600));
+      const byPath = new Map(data.map((d) => [d.path, d.signedUrl]));
+      return Object.fromEntries(files.flatMap((f) => (byPath.get(f.path) ? [[f.id, byPath.get(f.path)!]] : [])));
+    },
+    async deleteTaskFile(f) {
+      chk(await sb.storage.from(BUCKET).remove([f.path]));
+      chk(await sb.from("task_files").delete().eq("id", f.id));
     },
     async loadGuests() {
       return chk(await sb.from("guests").select("*").order("name")).map(mapGuest);

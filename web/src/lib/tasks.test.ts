@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "./api/types";
-import { addHelper, budgetRows, dueFromWeeks, endOrder, helperOverview, knownHelpers, matchesSearch, parseEuro, planTemplateImport, relLabel, scheduleGroups, filterTasks, groupByStatus, isOverdue, localToday, orderBetween, sortTasks, topicProgress } from "./tasks";
+import { addHelper, budgetRows, dueFromWeeks, endOrder, helperOverview, knownHelpers, matchesSearch, parseEuro, planTemplateImport, relLabel, scheduleGroups, filterTasks, groupByStatus, isOverdue, localToday, orderBetween, sortTasks, topicProgress, safeFileName, formatBytes, checkUploads, isPreviewable } from "./tasks";
 
 const T = (p: Partial<Task>): Task => ({
   id: p.id ?? Math.random().toString(36), title: "x", description: "", status: "open", topicId: null, assignee: null, due: null, helpers: [], checklist: [], costPlanned: null, costActual: null, waitingFor: "", order: 0,
@@ -128,5 +128,21 @@ describe("tasks", () => {
       ["Blumen", "d", "2027-06-21", 6, 1],
       ["X", r.topics[0].id, null, 7, 0],
     ]);
+  });
+});
+
+describe("Anhänge", () => {
+  it("macht Dateinamen storage-tauglich", () => {
+    expect(safeFileName("Angebot Größe (final) ä.pdf")).toBe("Angebot_Groesse_final_ae.pdf");
+    expect(safeFileName("Café Menü.jpg")).toBe("Cafe_Menue.jpg");
+    expect(safeFileName("..//")).toBe("datei");
+    expect(safeFileName("../x.png")).toBe("x.png");
+  });
+  it("formatiert Größen und prüft Limits", () => {
+    expect([formatBytes(500), formatBytes(2048), formatBytes(1.5 * 1024 * 1024)]).toEqual(["500 B", "2 KB", "1,5 MB"]);
+    const r = checkUploads([{ name: "a", size: 10 }, { name: "b", size: 30 * 1024 * 1024 }, { name: "c", size: 1 }, { name: "d", size: 1 }], 18);
+    expect(r.ok).toEqual([0, 2]);
+    expect(r.rejected).toHaveLength(2);
+    expect(isPreviewable("image/png") && !isPreviewable("image/heic") && !isPreviewable("application/pdf")).toBe(true);
   });
 });

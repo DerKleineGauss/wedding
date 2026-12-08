@@ -1,8 +1,10 @@
 import { newSecret, uuid } from "../ids";
-import type { Api, Guest, Passenger, PlanMap, Release, Ride, Stay, Task, TaskData, Topic, Unit, WeddingConfig } from "./types";
+import type { Api, Guest, Passenger, PlanMap, Release, Ride, Stay, Task, TaskData, TaskFile, Topic, Unit, WeddingConfig } from "./types";
 
 /** Vorschau ohne Supabase: alles in localStorage dieses Browsers. Gleiche Regeln wie die RPCs. */
 const KEY = "rugenhof.demo.v2";
+/** Demo speichert Dateien im localStorage (ca. 5 MB gesamt) */
+const DEMO_FILE_MAX = 1_000_000;
 
 type DemoDb = {
   units: Unit[];
@@ -14,6 +16,9 @@ type DemoDb = {
   passengers: (Passenger & { secret: string })[];
   topics: Topic[];
   tasks: Task[];
+  files: TaskFile[];
+  /** Demo: Dateiinhalt als Data-URL pro Anhang (localStorage, daher klein halten) */
+  fileData: Record<string, string>;
   guests: Guest[];
 };
 
@@ -31,6 +36,7 @@ function seedTasks(): TaskData {
   const T = (title: string, status: Task["status"], topic: Topic | null, assignee: Task["assignee"], due: string | null, description = "", helpers: string[] = [], extra: Partial<Task> = {}): Task =>
     ({ id: uuid(), title, description, status, topicId: topic?.id ?? null, assignee, due, helpers, checklist: [], costPlanned: null, costActual: null, waitingFor: "", order: n++, createdAt: now, ...extra });
   return {
+    files: [],
     topics: [deko, essen],
     tasks: [
       T("Beispiel: Tischdeko ausprobieren", "open", deko, "schlumpfine", "2027-05-01", "Probetisch mit Feldblumen", ["Oma Inge", "Lea"]),
@@ -82,6 +88,7 @@ function seed(): DemoDb {
     ],
     passengers: [{ id: uuid(), secret: newSecret(), rideId: offer.id, name: "Beispiel: Mia", persons: 1, contact: "", note: "" }],
     ...seedTasks(),
+    fileData: {},
     guests: seedGuests(),
   };
 }
@@ -103,6 +110,8 @@ export function makeDemoApi(): Api {
   // Ältere Demo-Stände ohne Reihenfolge/Beschreibung
   db.tasks.forEach((t, i) => { t.order ??= i; t.helpers ??= []; t.checklist ??= []; t.costPlanned ??= null; t.costActual ??= null; t.waitingFor ??= ""; });
   db.topics.forEach((t) => { t.description ??= ""; });
+  db.files ??= [];
+  db.fileData ??= {};
   db.guests.forEach((g) => { g.invited ??= false; });
   const persist = () => {
     try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* privat/voll */ }
@@ -225,7 +234,7 @@ export function makeDemoApi(): Api {
 
     loadTasks: async () => {
       if (!admin()) throw new Error("permission denied");
-      return clone({ topics: [...db.topics].sort((a, b) => a.order - b.order), tasks: db.tasks });
+      return clone({ topics: [...db.topics].sort((a, b) => a.order - b.order), tasks: db.tasks, files: db.files });
     },
     saveTask(t) {
       const ex = db.tasks.find((x) => x.id === t.id);
@@ -240,6 +249,41 @@ export function makeDemoApi(): Api {
     },
     deleteTask(id) {
       db.tasks = db.tasks.filter((x) => x.id !== id);
+      for (const f of db.files.filter((x) => x.taskId === id)) delete db.fileData[f.id];
+      db.files = db.files.filter((x) => x.taskId !== id);
+      return done();
+    },
+    async uploadTaskFile(taskId, file) {
+      if (file.size > DEMO_FILE_MAX) throw new Error("demo file too large");
+      const data = await new Promise<string>((res, rej) => {
+        const r = new FileReader();
+        r.onload = () => res(String(r.result));
+        r.onerror = () => rej(r.error);
+        r.readAsDataURL(file);
+      });
+      const id = uuid();
+      db.files.push({ id, taskId, name: file.name || "Datei", path: `${taskId}/${id}`, size: file.size, mime: file.type, createdAt: new Date().toISOString() });
+      db.fileData[id] = data;
+      try {
+        localStorage.setItem(KEY, JSON.stringify(db));
+      } catch {
+        db.files = db.files.filter((x) => x.id !== id);
+        delete db.fileData[id];
+        throw new Error("demo file too large");
+      }
+    },
+    async taskFileUrls(files) {
+      // Blob-URLs statt Data-URLs: lassen sich in neuem Tab öffnen
+      const out: Record<string, string> = {};
+      for (const f of files) {
+        const d = db.fileData[f.id];
+        if (d) out[f.id] = URL.createObjectURL(await (await fetch(d)).blob());
+      }
+      return out;
+    },
+    deleteTaskFile(f) {
+      db.files = db.files.filter((x) => x.id !== f.id);
+      delete db.fileData[f.id];
       return done();
     },
     importTasks(topics, tasks) {

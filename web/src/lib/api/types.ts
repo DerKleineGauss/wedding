@@ -97,7 +97,10 @@ export type Task = {
   createdAt: string;
 };
 
-export type TaskData = { topics: Topic[]; tasks: Task[] };
+/** Dateianhang einer Aufgabe (Datei im privaten Storage-Bucket, path = Schlüssel dort). */
+export type TaskFile = { id: string; taskId: string; name: string; path: string; size: number; mime: string; createdAt: string };
+
+export type TaskData = { topics: Topic[]; tasks: Task[]; files: TaskFile[] };
 export type TaskInput = Omit<Task, "createdAt">;
 
 /** Kleinkind = "baby" */
@@ -152,6 +155,10 @@ export interface Api {
   saveTopic(t: Topic): Promise<void>;
   /** Mehrere neue Themen und Aufgaben in einem Rutsch (Vorlage). */
   importTasks(topics: Topic[], tasks: TaskInput[]): Promise<void>;
+  /** Anhänge: Hochladen, kurzlebige URLs (id → URL), Löschen. */
+  uploadTaskFile(taskId: string, file: File): Promise<void>;
+  taskFileUrls(files: TaskFile[]): Promise<Record<string, string>>;
+  deleteTaskFile(f: TaskFile): Promise<void>;
 
   /** Gästeliste, nur Admins (RLS). */
   loadGuests(): Promise<Guest[]>;
